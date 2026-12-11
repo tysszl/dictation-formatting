@@ -2,16 +2,30 @@
 // norm/unit tables from CleanupV3ITN.swift at 5f009c9, 2026-12-11), MIT License,
 // Copyright (c) 2026 Christopher Langton.
 // Changes: made public for DictationFormatting, inlined token normalization and unit/currency tables,
-// added range-continuation dot times ("from 2 to 4.30" -> "from 2 to 4:30"), financial/unit
-// guards ("rate at 4.25", "at 2.50 million", "at 3.25 degrees"), protected-range skipping
-// (URLs, emails, backtick code spans), and numeric spoken slash ("115 slash 75" -> "115/75").
+// added range-continuation dot times ("from 2 to 4.30" -> "from 2 to 4:30"), space-separated digit
+// clock times ("from 2 30 to 4 30" -> "from 2:30 to 4:30"), strictly anchored 3-digit clock times
+// ("230 pm", "230 to 430 pm", "from 2:30 to 430"), financial/unit guards ("rate at 4.25",
+// "at 2.50 million", "at 3.25 degrees"), protected-range skipping (URLs, emails, backtick code
+// spans), and numeric spoken slash ("115 slash 75" -> "115/75").
 import Foundation
 
-/// Deterministic formatting for ASR-emitted clock times (dot-separated `3.30`, 24-hour `1430`,
-/// split ranges `from 09 to 08, 30`) and numeric spoken slashes (`115 slash 75` -> `115/75`).
+/// Deterministic formatting for ASR-emitted clock times (dot-separated `3.30`, space-separated
+/// `2 30`, 24-hour `1430`, meridiem-anchored 3-digit `230 pm`, split ranges `from 09 to 08, 30`)
+/// and numeric spoken slashes (`115 slash 75` -> `115/75`).
 public nonisolated enum ClockFormatting {
     private static let clockDotRegex = try! NSRegularExpression(
         pattern: "^([(\"'\\[]*)(\\d{1,2})\\.([0-5]\\d)(am|pm)?([,.?!;:)\"'\\]]*)$",
+        options: [.caseInsensitive]
+    )
+    private static let spacedHourRegex = try! NSRegularExpression(
+        pattern: "^([(\"'\\[]*)(\\d{1,2})$"
+    )
+    private static let spacedMinuteRegex = try! NSRegularExpression(
+        pattern: "^([0-5]\\d)(am|pm)?([,.?!;:)\"'\\]]*)$",
+        options: [.caseInsensitive]
+    )
+    private static let threeDigitClockRegex = try! NSRegularExpression(
+        pattern: "^([(\"'\\[]*)([1-9])([0-5]\\d)(am|pm)?([,.?!;:)\"'\\]]*)$",
         options: [.caseInsensitive]
     )
     private static let numericSlashRegex = try! NSRegularExpression(
@@ -74,6 +88,10 @@ public nonisolated enum ClockFormatting {
     ]
     private static let directTimeAnchors: Set<String> = [
         "hours", "local", "utc", "gmt", "est", "pst", "cet",
+    ]
+    /// Time anchors safe for 3-digit glued times (excludes `"hours"`, since `"230 hours"` is a duration).
+    private static let threeDigitTimeAnchors: Set<String> = [
+        "local", "utc", "gmt", "est", "pst", "cet",
     ]
     private static let possessiveTimeAnchors: Set<String> = [
         "your", "my", "our",
@@ -167,6 +185,210 @@ public nonisolated enum ClockFormatting {
         return false
     }
 
+    private static func isExplicitColonClock(_ token: String) -> Bool {
+        let clean = norm(token)
+        let parts = clean.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        return parts.count == 2
+            && UInt32(parts[0]).map({ (1...23).contains($0) }) == true
+            && parts[1].count == 2
+            && UInt32(parts[1]).map({ $0 <= 59 }) == true
+    }
+
+    private static func isExplicitClockWithSeparator(_ token: String) -> Bool {
+        if isExplicitColonClock(token) { return true }
+        let clean = norm(token)
+        let dotParts = clean.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        return dotParts.count == 2
+            && UInt32(dotParts[0]).map({ (1...23).contains($0) }) == true
+            && dotParts[1].count == 2
+            && UInt32(dotParts[1]).map({ $0 <= 59 }) == true
+    }
+
+    private static func isThreeDigitTimeAnchor(next: String, following: String) -> Bool {
+        let n = norm(next)
+        if threeDigitTimeAnchors.contains(n) { return true }
+        return possessiveTimeAnchors.contains(n) && norm(following) == "time"
+    }
+
+    private static func hasAttachedOrFollowingMeridiem(at index: Int, raw: [String]) -> Bool {
+        guard index < raw.count else { return false }
+        let token = raw[index]
+        let lower = norm(token)
+        if lower.hasSuffix("am") || lower.hasSuffix("pm") {
+            let stem = String(lower.dropLast(2))
+            if isRangeHourOrClock(stem) || isValidThreeDigitClockCore(stem) { return true }
+        }
+        let (core, trail) = splitTrailingPunct(token)
+        guard trail.isEmpty, index + 1 < raw.count else { return false }
+        let after = norm(raw[index + 1]).replacingOccurrences(of: "\u{2019}", with: "'")
+        guard meridiems.contains(after) || after == "o'clock" else { return false }
+        return isRangeHourOrClock(core) || isValidThreeDigitClockCore(core)
+    }
+
+    private static func isValidThreeDigitClockCore(_ core: String) -> Bool {
+        guard core.utf8.count == 3, core.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return false }
+        guard let h = UInt32(core.prefix(1)), (1...9).contains(h),
+              let m = UInt32(core.suffix(2)), m <= 59 else { return false }
+        return true
+    }
+
+    /// True when `index` (the token immediately after the candidate) is a range joiner (`to`, `and`, etc.)
+    /// whose partner is meridiem-anchored (e.g. `"2 30 to 4 30 pm"`, `"230 to 430 pm"`, `"230 to 4 pm"`).
+    private static func hasRangeMeridiemPartner(startingAt joinerIndex: Int, raw: [String], spans: [(range: Range<String.Index>, nsRange: NSRange, raw: String, protected: Bool)], text: String) -> Bool {
+        guard joinerIndex + 1 < raw.count,
+              !spans[joinerIndex].protected,
+              !spans[joinerIndex + 1].protected,
+              rangeJoiners.contains(norm(raw[joinerIndex])) else {
+            return false
+        }
+        let partnerIndex = joinerIndex + 1
+        if hasAttachedOrFollowingMeridiem(at: partnerIndex, raw: raw) { return true }
+        // Space-separated partner: "2 30 to 4 30 pm" or "230 to 4 30 pm"
+        if partnerIndex + 1 < raw.count,
+           !spans[partnerIndex + 1].protected,
+           !text[spans[partnerIndex].range.upperBound..<spans[partnerIndex + 1].range.lowerBound].contains(where: \.isNewline),
+           let h = UInt32(raw[partnerIndex]), (1...23).contains(h) {
+            let nsMin = raw[partnerIndex + 1] as NSString
+            if let match = spacedMinuteRegex.firstMatch(in: raw[partnerIndex + 1], options: [], range: NSRange(location: 0, length: nsMin.length)) {
+                let hasMeridiem = match.range(at: 2).location != NSNotFound
+                let trailEmpty = match.range(at: 3).length == 0
+                if hasMeridiem { return true }
+                if trailEmpty, partnerIndex + 2 < raw.count {
+                    let after = norm(raw[partnerIndex + 2]).replacingOccurrences(of: "\u{2019}", with: "'")
+                    if meridiems.contains(after) || after == "o'clock" { return true }
+                }
+            }
+        }
+        return false
+    }
+
+    private static func spacedClockTime(
+        beforeBeforeLead: String, beforeLead: String, lead: String,
+        hourWord: String, minuteWord: String, nextAfterMinute: String,
+        hasRangeMeridiem: Bool
+    ) -> String? {
+        let nsHour = hourWord as NSString
+        guard let hourMatch = spacedHourRegex.firstMatch(
+            in: hourWord,
+            options: [],
+            range: NSRange(location: 0, length: nsHour.length)
+        ),
+              let prefixRange = Range(hourMatch.range(at: 1), in: hourWord),
+              let digitsRange = Range(hourMatch.range(at: 2), in: hourWord) else {
+            return nil
+        }
+        let hourText = String(hourWord[digitsRange])
+        guard let hour = UInt32(hourText), (1...23).contains(hour) else {
+            return nil
+        }
+        let nsMin = minuteWord as NSString
+        guard let minMatch = spacedMinuteRegex.firstMatch(
+            in: minuteWord,
+            options: [],
+            range: NSRange(location: 0, length: nsMin.length)
+        ),
+              let minuteRange = Range(minMatch.range(at: 1), in: minuteWord),
+              let trailRange = Range(minMatch.range(at: 3), in: minuteWord) else {
+            return nil
+        }
+        let prefix = String(hourWord[prefixRange])
+        let minute = String(minuteWord[minuteRange])
+        let meridiem: String = if minMatch.range(at: 2).location != NSNotFound,
+                                  let mRange = Range(minMatch.range(at: 2), in: minuteWord) {
+            String(minuteWord[mRange])
+        } else {
+            ""
+        }
+        let trail = String(minuteWord[trailRange])
+        let follows = trail.isEmpty
+            ? norm(nextAfterMinute).replacingOccurrences(of: "\u{2019}", with: "'")
+            : ""
+        if amountWords.contains(follows) {
+            return nil
+        }
+        let timed = !meridiem.isEmpty || meridiems.contains(follows) || follows == "o'clock" || (trail.isEmpty && hasRangeMeridiem)
+        if !timed {
+            let normLead = norm(lead)
+            let directLead = leads.contains(normLead) && !amountLeads.contains(norm(beforeLead))
+            let rangeLead = rangeJoiners.contains(normLead)
+                && !endsSentence(beforeLead)
+                && isRangeHourOrClock(beforeLead)
+                && leads.contains(norm(beforeBeforeLead))
+            guard directLead || rangeLead else { return nil }
+        }
+        return "\(prefix)\(hourText):\(minute)\(meridiem)\(trail)"
+    }
+
+    private static func anchoredThreeDigitClockTime(
+        beforeBeforeLead: String, beforeLead: String, lead: String,
+        word: String, next: String, following: String,
+        hasRangeMeridiem: Bool, hasRangeClockPartner: Bool
+    ) -> String? {
+        let nsWord = word as NSString
+        guard let found = threeDigitClockRegex.firstMatch(
+            in: word,
+            options: [],
+            range: NSRange(location: 0, length: nsWord.length)
+        ),
+              let prefixRange = Range(found.range(at: 1), in: word),
+              let hourRange = Range(found.range(at: 2), in: word),
+              let minuteRange = Range(found.range(at: 3), in: word),
+              let trailRange = Range(found.range(at: 5), in: word) else {
+            return nil
+        }
+        let prefix = String(word[prefixRange])
+        let hourText = String(word[hourRange])
+        let minute = String(word[minuteRange])
+        let meridiem: String = if found.range(at: 4).location != NSNotFound,
+                                  let mRange = Range(found.range(at: 4), in: word) {
+            String(word[mRange])
+        } else {
+            ""
+        }
+        let trail = String(word[trailRange])
+        let follows = trail.isEmpty
+            ? norm(next).replacingOccurrences(of: "\u{2019}", with: "'")
+            : ""
+        if amountWords.contains(follows) {
+            return nil
+        }
+        let directAnchor = !meridiem.isEmpty
+            || meridiems.contains(follows)
+            || follows == "o'clock"
+            || (trail.isEmpty && isThreeDigitTimeAnchor(next: next, following: following))
+        let rangeMeridiem = trail.isEmpty && hasRangeMeridiem
+        let normLead = norm(lead)
+        let afterColonPartner = rangeJoiners.contains(normLead)
+            && !endsSentence(beforeLead)
+            && isExplicitColonClock(beforeLead)
+            && leads.contains(norm(beforeBeforeLead))
+        let beforeClockPartner = trail.isEmpty
+            && leads.contains(normLead)
+            && !amountLeads.contains(norm(beforeLead))
+            && hasRangeClockPartner
+        guard directAnchor || rangeMeridiem || afterColonPartner || beforeClockPartner else {
+            return nil
+        }
+        return "\(prefix)\(hourText):\(minute)\(meridiem)\(trail)"
+    }
+
+    private static func previousContext(before at: Int, in words: [String]) -> (lead: String, beforeLead: String, beforeBeforeLead: String) {
+        var found: [String] = []
+        var idx = at - 1
+        while idx >= 0 && found.count < 3 {
+            let w = words[idx]
+            if !w.isEmpty {
+                if endsSentence(w) { break }
+                found.append(w)
+            }
+            idx -= 1
+        }
+        let lead = found.count >= 1 ? found[0] : ""
+        let beforeLead = found.count >= 2 ? found[1] : ""
+        let beforeBeforeLead = found.count >= 3 ? found[2] : ""
+        return (lead, beforeLead, beforeBeforeLead)
+    }
+
     private static func militaryTime(_ word: String, anchored: Bool) -> String? {
         let (core, suffix) = splitTrailingPunct(word)
         guard core.utf8.count == 4,
@@ -256,37 +478,71 @@ public nonisolated enum ClockFormatting {
 
         let raw = spans.map(\.raw)
         var words = raw
-        for at in words.indices where !spans[at].protected {
-            var lead = at >= 1 ? raw[at - 1] : ""
-            var beforeLead = at >= 2 ? raw[at - 2] : ""
-            var beforeBeforeLead = at >= 3 ? raw[at - 3] : ""
-            if !lead.isEmpty && endsSentence(lead) {
-                lead = ""
-                beforeLead = ""
-                beforeBeforeLead = ""
-            } else if !beforeLead.isEmpty && endsSentence(beforeLead) {
-                beforeLead = ""
-                beforeBeforeLead = ""
-            } else if !beforeBeforeLead.isEmpty && endsSentence(beforeBeforeLead) {
-                beforeBeforeLead = ""
+        var at = 0
+        while at < words.count {
+            guard !spans[at].protected else {
+                at += 1
+                continue
             }
+            let (lead, beforeLead, beforeBeforeLead) = previousContext(before: at, in: words)
             let next = at + 1 < raw.count ? raw[at + 1] : ""
             let following = at + 2 < raw.count ? raw[at + 2] : ""
+
+            // Space-separated digit clock pair: "at 2 30", "from 2 30 to 4 30", "7 15 pm".
+            if at + 1 < raw.count,
+               !spans[at + 1].protected,
+               !text[spans[at].range.upperBound..<spans[at + 1].range.lowerBound].contains(where: \.isNewline) {
+                let afterMinute = at + 2 < raw.count ? raw[at + 2] : ""
+                let rangeMeridiem = hasRangeMeridiemPartner(startingAt: at + 2, raw: raw, spans: spans, text: text)
+                if let written = spacedClockTime(
+                    beforeBeforeLead: beforeBeforeLead,
+                    beforeLead: beforeLead,
+                    lead: lead,
+                    hourWord: raw[at],
+                    minuteWord: raw[at + 1],
+                    nextAfterMinute: afterMinute,
+                    hasRangeMeridiem: rangeMeridiem
+                ) {
+                    words[at] = written
+                    words[at + 1] = ""
+                    at += 2
+                    continue
+                }
+            }
+
             let military: String? = hasTimeContext(
                 before: beforeLead,
                 lead: lead,
                 next: next,
                 following: following
             ) ? militaryTime(raw[at], anchored: isTimeAnchor(next: next, following: following)) : nil
-            if let written = military ?? clockTime(
-                beforeBeforeLead: beforeBeforeLead,
-                beforeLead: beforeLead,
-                lead: lead,
-                word: raw[at],
-                next: next
-            ) {
+            let rangeMeridiem = hasRangeMeridiemPartner(startingAt: at + 1, raw: raw, spans: spans, text: text)
+            let rangeClockPartner = at + 2 < raw.count
+                && !spans[at + 1].protected
+                && !spans[at + 2].protected
+                && rangeJoiners.contains(norm(raw[at + 1]))
+                && isExplicitClockWithSeparator(raw[at + 2])
+            if let written = military
+                ?? clockTime(
+                    beforeBeforeLead: beforeBeforeLead,
+                    beforeLead: beforeLead,
+                    lead: lead,
+                    word: raw[at],
+                    next: next
+                )
+                ?? anchoredThreeDigitClockTime(
+                    beforeBeforeLead: beforeBeforeLead,
+                    beforeLead: beforeLead,
+                    lead: lead,
+                    word: raw[at],
+                    next: next,
+                    following: following,
+                    hasRangeMeridiem: rangeMeridiem,
+                    hasRangeClockPartner: rangeClockPartner
+                ) {
                 words[at] = written
             }
+            at += 1
         }
 
         // Split ranges: "from 09 to 08, 30" -> "from 09:00 to 08:30".

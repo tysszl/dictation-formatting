@@ -27,6 +27,24 @@ import Testing
             ("before 1800?", "before 18:00?"),
             ("2030 your time", "20:30 your time"),
             ("between 0 through 23, 05 utc", "between 0:00 through 23:05 utc"),
+            // Space-separated digit clock times (e.g. Fluid Speech Pro ITN).
+            ("The meeting is from 2 30 to 4 30 for $150!", "The meeting is from 2:30 to 4:30 for $150!"),
+            ("Let's meet at 3 30 tomorrow.", "Let's meet at 3:30 tomorrow."),
+            ("We got there at 2 05.", "We got there at 2:05."),
+            ("I'm free from 2 to 4 30.", "I'm free from 2 to 4:30."),
+            ("Between 2 30 and 4 30 works.", "Between 2:30 and 4:30 works."),
+            ("My flight leaves at 7 15 a.m.", "My flight leaves at 7:15 a.m."),
+            ("7 15 pm works for me.", "7:15 pm works for me."),
+            ("2 30 to 4 30 pm works.", "2:30 to 4:30 pm works."),
+            // Strictly anchored 3-digit glued clock times.
+            ("Meet at 230 pm.", "Meet at 2:30 pm."),
+            ("Meet at 230pm.", "Meet at 2:30pm."),
+            ("715 a.m. works for me.", "7:15 a.m. works for me."),
+            ("Call at 430 your time.", "Call at 4:30 your time."),
+            ("Meet 230 to 430 pm.", "Meet 2:30 to 4:30 pm."),
+            ("The meeting is from 230 to 430 pm.", "The meeting is from 2:30 to 4:30 pm."),
+            ("Free from 2:30 to 430.", "Free from 2:30 to 4:30."),
+            ("Free from 230 to 4:30.", "Free from 2:30 to 4:30."),
         ] {
             #expect(ClockFormatting.apply(heard) == want, "\(heard)")
             // Idempotent when run twice.
@@ -59,6 +77,19 @@ import Testing
             "up to 4.30",
             "Check `at 2.30` in code.",
             "Visit https://example.com/at/2.30 today.",
+            // Unanchored 3-digit numbers and space-separated non-time digits stay untouched.
+            "The meeting is from 230 to 430.",
+            "from 250 to 450",
+            "from 200 to 400",
+            "around 350",
+            "at 350 degrees",
+            "worked 230 hours",
+            "at 2 30 dollars",
+            "at 2 30 million",
+            "rate at 2 30",
+            "version 2 30",
+            "at 2\n30",
+            "I need 2 30 packs.",
         ] {
             #expect(ClockFormatting.apply(kept) == kept, "\(kept)")
         }
