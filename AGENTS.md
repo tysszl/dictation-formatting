@@ -4,7 +4,7 @@ Shared, zero-dependency, MIT-licensed Swift package for deterministic offline di
 
 ## Aim
 
-Keep offline transcript formatting (clock times, spoken numbers, numeric slashes, stutters, compound vocabulary spellings, spoken punctuation/lists, lowercase, trailing period) in one canonical package with a sub-second `swift test` loop so changes land once and stay in parity across macOS and iOS.
+Compound offline formatting improvements across macOS (`VoiceInk`) and iOS (`maela-ios`) from one canonical package: fix a dictation formatting gap once behind a sub-second `swift test` loop, tag a release, and bump the pin in every consuming app. Both apps call the same staged facade (`prepareForAI`, `completeOffline`, `finalize`, or one-shot `formatOffline`) covering clock times, spoken numbers, numeric slashes, stutters, compound vocabulary spellings, spoken punctuation/lists, lowercase, and trailing period.
 
 ## Rules
 
