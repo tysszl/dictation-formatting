@@ -68,4 +68,89 @@ import Testing
                 == "see you at 7:15 a.m."
         )
     }
+
+    @Test func stagedPipelineMatchesFormatOfflineAndProtectsReplacementTargets() {
+        let us = Locale(identifier: "en_US")
+        let vocab = ["WeChat", "ApoB"]
+        let protected = vocab + ["Five Guys", "£30"]
+        let input = "The the we chat order at 3.30 from five guys was £30 for one fifty dollars exclamation mark."
+
+        let prepared = DictationFormatting.prepareForAI(
+            input,
+            vocabularyTerms: vocab,
+            protectedTerms: protected,
+            language: "en-US",
+            locale: us
+        )
+        #expect(prepared == "The WeChat order at 3:30 from five guys was £30 for one fifty dollars exclamation mark.")
+
+        let offline = DictationFormatting.completeOffline(
+            prepared,
+            protectedTerms: protected,
+            formatLists: false,
+            language: "en-US",
+            locale: us
+        )
+        let staged = DictationFormatting.finalize(
+            offline,
+            lowercase: true,
+            dropTrailingPeriod: true,
+            vocabularyTerms: vocab
+        )
+        let oneShot = DictationFormatting.formatOffline(
+            input,
+            vocabularyTerms: vocab,
+            protectedTerms: protected,
+            lowercase: true,
+            dropTrailingPeriod: true,
+            language: "en-US",
+            locale: us
+        )
+        #expect(staged == oneShot)
+        #expect(staged == "the WeChat order at 3:30 from five guys was £30 for $150!")
+    }
+
+    @Test func finalizeBeforeAIRestoresTermCasingAndCompoundSpelling() {
+        let vocab = ["OpenAI", "WeChat", "Will"]
+        #expect(
+            DictationFormatting.finalize(
+                "Ask openai and we chat if will can join.",
+                beforeAI: "Ask OpenAI and WeChat if will can join.",
+                lowercase: false,
+                dropTrailingPeriod: false,
+                vocabularyTerms: vocab
+            ) == "Ask OpenAI and WeChat if will can join."
+        )
+        #expect(
+            DictationFormatting.finalize(
+                "Ask openai if will can join.",
+                beforeAI: "Ask OpenAI if Will can join.",
+                lowercase: false,
+                dropTrailingPeriod: true,
+                vocabularyTerms: vocab
+            ) == "Ask OpenAI if Will can join"
+        )
+    }
+
+    @Test func nonEnglishLanguagesKeepNativeRepeatsAndPunctuation() {
+        let us = Locale(identifier: "en_US")
+        #expect(
+            DictationFormatting.formatOffline("Nous nous sommes vus.", language: "fr", locale: us)
+                == "Nous nous sommes vus."
+        )
+        #expect(
+            DictationFormatting.formatOffline(
+                "Hola nueva línea cómo estás signo de interrogación",
+                language: "es",
+                locale: us
+            ) == "Hola\ncómo estás?"
+        )
+        #expect(
+            DictationFormatting.formatOffline(
+                "Rendez-vous at 3.30 point",
+                language: "fr",
+                locale: us
+            ) == "Rendez-vous at 3.30."
+        )
+    }
 }

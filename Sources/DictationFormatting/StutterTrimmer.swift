@@ -6,7 +6,8 @@ import Foundation
 /// between them, so never across a sentence, clause, quote or line. When a
 /// repeat could be meant, it stays: a stutter left in costs less than a word lost.
 public nonisolated enum StutterTrimmer {
-    public static func apply(_ text: String) -> String {
+    public static func apply(_ text: String, language: String? = "en-US") -> String {
+        guard isEnglish(language), !text.isEmpty else { return text }
         let tokens = tokenize(text)
         var out = ""
         out.reserveCapacity(text.utf8.count)
@@ -28,6 +29,11 @@ public nonisolated enum StutterTrimmer {
             index += 1
         }
         return out
+    }
+
+    private static func isEnglish(_ language: String?) -> Bool {
+        guard let language else { return true }
+        return Locale(identifier: language).language.languageCode?.identifier == "en"
     }
 
     // MARK: Repeats

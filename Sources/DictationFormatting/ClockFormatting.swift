@@ -87,12 +87,17 @@ public nonisolated enum ClockFormatting {
     private static let sentenceEnds: Set<Unicode.Scalar> = [".", "?", "!"]
     private static let trailingPunct: Set<Unicode.Scalar> = [",", ".", "?", "!", ";", ":"]
 
-    /// Formats clock times and numeric spoken slashes while preserving untouched whitespace
-    /// and leaving URLs, emails, and backtick code spans untouched.
-    public static func apply(_ text: String) -> String {
-        guard !text.isEmpty, text.utf8.count <= 65_536 else { return text }
+    /// Formats English clock times and numeric spoken slashes while preserving untouched whitespace
+    /// and leaving URLs, emails, and backtick code spans untouched. Non-English text passes through.
+    public static func apply(_ text: String, language: String? = "en-US") -> String {
+        guard isEnglish(language), !text.isEmpty, text.utf8.count <= 65_536 else { return text }
         let clocked = formatClocks(text)
         return formatNumericSlashes(clocked)
+    }
+
+    private static func isEnglish(_ language: String?) -> Bool {
+        guard let language else { return true }
+        return Locale(identifier: language).language.languageCode?.identifier == "en"
     }
 
     // MARK: Clock times

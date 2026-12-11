@@ -27,9 +27,11 @@ import Foundation
 ///   a last item ends at its first sentence, and what follows is its own line. Items start
 ///   with a capital and lose a trailing comma, period, "and" or "or".
 public nonisolated enum SpokenLists {
-    /// Only "new line" and "new paragraph", in English: no numbered or bulleted lists.
-    public static func lineBreaks(_ text: String) -> String {
-        text.isEmpty ? text : breaking(text, .english)
+    /// Only line breaks ("new line", "new paragraph"; Spanish "nueva línea", "nuevo párrafo"),
+    /// with no numbered or bulleted lists. Unsupported languages pass through unchanged.
+    public static func lineBreaks(_ text: String, language: String? = "en-US") -> String {
+        guard let table = Table.forLanguage(language), !text.isEmpty else { return text }
+        return breaking(text, table)
     }
 
     public static func format(_ text: String, language: String?) -> String {

@@ -10,13 +10,13 @@ Zero-dependency, deterministic Swift formatting for offline speech-to-text trans
 - `VocabularySpelling`: repairs split/mis-cased compound vocabulary terms (`we chat` -> `WeChat`, `apo b` -> `ApoB`).
 - `SpokenPunctuation` & `SpokenLists`: converts spoken punctuation cues, line breaks, and optional numbered/bulleted lists.
 - `Lowercase`, `TrailingPeriod`, `TermCasing`, `RegexCache`: instant style rules that preserve acronyms and custom vocabulary casing.
-- `DictationFormatting`: high-level `formatOffline(...)` and `finalize(...)` helpers for single-call integration.
+- `DictationFormatting`: staged (`prepareForAI`, `completeOffline`, `finalize`) and one-shot (`formatOffline`) helpers for single-call or custom-hook integration.
 
 ## Usage
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/tysszl/dictation-formatting.git", exact: "0.1.0"),
+    .package(url: "https://github.com/tysszl/dictation-formatting.git", exact: "0.2.0"),
 ]
 ```
 

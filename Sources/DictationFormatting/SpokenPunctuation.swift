@@ -34,11 +34,19 @@ import Foundation
 ///   starts a clause ("I", "see", "thanks", "nos", "à", a capital outside German). A colon needs
 ///   words after it.
 public nonisolated enum SpokenPunctuation {
-    /// Applies English line breaks (and optional spoken lists) followed by spoken punctuation.
+    /// Applies line breaks (and optional spoken lists) followed by spoken punctuation for `language`.
     /// Also "new line" and "new paragraph" (`SpokenLists.lineBreaks`), first, as Hex orders them.
     /// `formatLists` (a Mode's Format spoken lists) also writes numbered and bulleted lists.
-    public static func apply(_ text: String, formatLists: Bool = false) -> String {
-        format(formatLists ? SpokenLists.format(text, language: "en-US") : SpokenLists.lineBreaks(text), language: "en-US")
+    public static func apply(
+        _ text: String,
+        formatLists: Bool = false,
+        language: String? = "en-US"
+    ) -> String {
+        let broken =
+            formatLists
+            ? SpokenLists.format(text, language: language)
+            : SpokenLists.lineBreaks(text, language: language)
+        return format(broken, language: language)
     }
 
     public static func format(_ text: String, language: String?) -> String {
