@@ -4,7 +4,8 @@
 // Changes: made public for DictationFormatting, inlined token normalization and unit/currency tables,
 // added range-continuation dot times ("from 2 to 4.30" -> "from 2 to 4:30"), space-separated digit
 // clock times ("from 2 30 to 4 30" -> "from 2:30 to 4:30"), strictly anchored 3-digit clock times
-// ("230 pm", "230 to 430 pm", "from 2:30 to 430"), financial/unit guards ("rate at 4.25",
+// ("230 pm", "230 to 430 pm", "from 2:30 to 430") and ascending bare quarter-hour ranges
+// ("from 230 to 430" -> "from 2:30 to 4:30"), financial/unit guards ("rate at 4.25",
 // "at 2.50 million", "at 3.25 degrees"), protected-range skipping (URLs, emails, backtick code
 // spans), and numeric spoken slash ("115 slash 75" -> "115/75").
 import Foundation
@@ -66,7 +67,8 @@ public nonisolated enum ClockFormatting {
         "kilometer", "kilometers", "kilometre", "kilometres", "km",
         "meter", "meters", "metre", "metres", "m",
         "centimeter", "centimeters", "cm", "millimeter", "millimeters", "mm",
-        "mile", "miles", "mi", "foot", "feet", "ft", "inch", "inches", "in",
+        "mile", "miles", "mi", "foot", "feet", "ft", "inch", "inches",
+        "calorie", "calories", "kcal", "bpm", "beat", "beats", "rep", "reps", "set", "sets",
         "byte", "bytes", "b", "kilobyte", "kilobytes", "kb",
         "megabyte", "megabytes", "meg", "megs", "mb",
         "gigabyte", "gigabytes", "gig", "gigs", "gb",
@@ -229,6 +231,24 @@ public nonisolated enum ClockFormatting {
         guard core.utf8.count == 3, core.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return false }
         guard let h = UInt32(core.prefix(1)), (1...9).contains(h),
               let m = UInt32(core.suffix(2)), m <= 59 else { return false }
+        return true
+    }
+
+    /// True for bare 3-digit quarter-hour clocks (`:15`, `:30`, `:45`), which do not overlap
+    /// round decimal quantities (`00`, `25`, `50`, `75`).
+    private static func isGluedQuarterHour(_ core: String) -> Bool {
+        isValidThreeDigitClockCore(core) && ["15", "30", "45"].contains(String(core.suffix(2)))
+    }
+
+    /// True for an ascending `from`/`between` range whose both ends are bare 3-digit quarter-hours
+    /// (e.g. `"from 230 to 430"`, `"between 230 and 430"`), guarded against trailing amount words.
+    private static func isGluedQuarterHourRange(lead: String, at: Int, raw: [String]) -> Bool {
+        let normLead = norm(lead)
+        guard normLead == "from" || normLead == "between" else { return false }
+        let (partner, partnerTrail) = splitTrailingPunct(raw[at + 2])
+        guard isGluedQuarterHour(raw[at]), isGluedQuarterHour(partner) else { return false }
+        guard let start = UInt32(raw[at]), let end = UInt32(partner), start < end else { return false }
+        if partnerTrail.isEmpty, at + 3 < raw.count, isAmount(raw[at + 3]) { return false }
         return true
     }
 
@@ -521,7 +541,8 @@ public nonisolated enum ClockFormatting {
                 && !spans[at + 1].protected
                 && !spans[at + 2].protected
                 && rangeJoiners.contains(norm(raw[at + 1]))
-                && isExplicitClockWithSeparator(raw[at + 2])
+                && (isExplicitClockWithSeparator(raw[at + 2])
+                    || isGluedQuarterHourRange(lead: lead, at: at, raw: raw))
             if let written = military
                 ?? clockTime(
                     beforeBeforeLead: beforeBeforeLead,

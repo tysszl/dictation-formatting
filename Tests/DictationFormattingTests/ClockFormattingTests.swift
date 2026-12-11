@@ -45,6 +45,14 @@ import Testing
             ("The meeting is from 230 to 430 pm.", "The meeting is from 2:30 to 4:30 pm."),
             ("Free from 2:30 to 430.", "Free from 2:30 to 4:30."),
             ("Free from 230 to 4:30.", "Free from 2:30 to 4:30."),
+            // Ascending bare 3-digit quarter-hour ranges and times followed by "in ...".
+            ("The meeting is from 230 to 430.", "The meeting is from 2:30 to 4:30."),
+            ("The meeting is from 230 to 430 for $150!", "The meeting is from 2:30 to 4:30 for $150!"),
+            ("Between 230 and 430 works.", "Between 2:30 and 4:30 works."),
+            ("I'm free from 230 until 315, then busy.", "I'm free from 2:30 until 3:15, then busy."),
+            ("Let's meet at 3.30 in the afternoon.", "Let's meet at 3:30 in the afternoon."),
+            ("Class from 5.45 to 6.45 in Denver.", "Class from 5:45 to 6:45 in Denver."),
+            ("Class from 545 to 645 in Denver.", "Class from 5:45 to 6:45 in Denver."),
         ] {
             #expect(ClockFormatting.apply(heard) == want, "\(heard)")
             // Idempotent when run twice.
@@ -78,9 +86,17 @@ import Testing
             "Check `at 2.30` in code.",
             "Visit https://example.com/at/2.30 today.",
             // Unanchored 3-digit numbers and space-separated non-time digits stay untouched.
-            "The meeting is from 230 to 430.",
             "from 250 to 450",
             "from 200 to 400",
+            "dropped from 230 to 215",
+            "from 230 to 245 pounds",
+            "from 230 to 245 calories",
+            "between 130 and 145 bpm",
+            "priced from 230 to 245",
+            "Keep my heart rate between 130 and 145.",
+            "at 330",
+            "at 230 or 430",
+            "from 230 to 4",
             "around 350",
             "at 350 degrees",
             "worked 230 hours",
