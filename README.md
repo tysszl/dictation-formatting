@@ -17,7 +17,7 @@ Zero-dependency, deterministic Swift formatting for offline speech-to-text trans
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/tysszl/dictation-formatting.git", exact: "0.2.2"),
+    .package(url: "https://github.com/tysszl/dictation-formatting.git", exact: "0.3.1"),
 ]
 ```
 

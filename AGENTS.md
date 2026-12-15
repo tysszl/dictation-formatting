@@ -4,7 +4,7 @@ Shared, zero-dependency, MIT-licensed Swift package for deterministic offline di
 
 ## Aim
 
-Compound offline formatting improvements across macOS (`VoiceInk`) and iOS (`maela-ios`) from one canonical package: fix a dictation formatting gap once behind a sub-second `swift test` loop, tag a release, and bump the pin in every consuming app. Both apps call the same staged facade (`prepareForAI`, `completeOffline`, `finalize`, or one-shot `formatOffline`) covering clock times, spoken numbers, numeric slashes, stutters, compound vocabulary spellings, spoken punctuation/lists, lowercase, and trailing period. See `~/claude-projects/speech-core/docs/deterministic-cleanup.md` for the full cross-app deterministic cleanup pipeline and the north-star goal of cumulatively replacing AI cleanup for everything except full rewrites.
+Compound offline formatting improvements across macOS (`VoiceInk`) and iOS (`maela-ios`) from one canonical package: fix a dictation formatting gap once behind a sub-second `swift test` loop, tag a release, and bump the pin in every consuming app. Both apps call the same staged facade (`prepareForAI`, `completeOffline`, `finalize`, or one-shot `formatOffline`) covering clock times, spoken numbers, numeric slashes, stutters, compound vocabulary spellings, spoken punctuation/lists, lowercase, and trailing period, plus `ContextSplice.apply` at insert/paste time for cursor-aware boundary spacing, mid-sentence period suppression, and conservative leading-word lowercasing. See `~/claude-projects/speech-core/docs/deterministic-cleanup.md` for the full cross-app deterministic cleanup pipeline and the north-star goal of cumulatively replacing AI cleanup for everything except full rewrites.
 
 ## Rules
 
