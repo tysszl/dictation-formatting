@@ -29,7 +29,9 @@ public nonisolated enum ContextSplice {
 
     private static func needsSpace(after before: String, beforeInsert text: String) -> Bool {
         guard let last = before.last, let first = text.first else { return false }
-        return !last.isWhitespace && !first.isWhitespace && !".,;:!?…".contains(first) && !closers.contains(first)
+        return !last.isWhitespace && !openers.contains(last) && !"/-–—".contains(last)
+            && !endsInOpeningStraightQuote(before[...])
+            && !first.isWhitespace && !".,;:!?…".contains(first) && !closers.contains(first)
     }
 
     private static func needsSpace(afterInsert text: String, before after: String) -> Bool {

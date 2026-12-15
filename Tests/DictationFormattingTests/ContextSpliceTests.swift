@@ -41,9 +41,13 @@ import Testing
         #expect(splice("you", "thank", nil) == " you")
     }
 
-    @Test(arguments: [nil, "", "Hi. ", "Hi\n", "Hi.\t"] as [String?])
+    @Test(arguments: [nil, "", "Hi. ", "Hi\n", "Hi.\t", "(", "see (", "see [", "see “", "see ‘", "see \"", "\"", "and/", "well-", "well—"] as [String?])
     func noLeadingSpaceWithoutTextAtTheCursor(before: String?) {
         #expect(splice("Hello", before, nil) == "Hello")
+    }
+
+    @Test func spaceAfterClosingStraightQuote() {
+        #expect(splice("and left", "he said \"hi\"", nil) == " and left")
     }
 
     @Test(arguments: [".", ", then", "; and", ": x", "!", "?", "…", ")", "]", "'s", "’s", "\" he said", "” he said", " then", "\nthen"])
