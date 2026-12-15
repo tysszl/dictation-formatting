@@ -9,11 +9,17 @@ public nonisolated enum TrailingPeriod {
     ]
 
     public static func strip(_ text: String) -> String {
+        guard text.dropLast().range(of: #"[.?!…]["”’')\]]*\s"#, options: .regularExpression) == nil else { return text }
+        return stripLastSentence(text)
+    }
+
+    /// `strip` without the single-sentence limit, for a last sentence known to go on
+    /// after the text ("I got home. Then I slept." before " and woke up").
+    static func stripLastSentence(_ text: String) -> String {
         guard text.hasSuffix(".") else { return text }
         let body = text.dropLast()
         guard let last = body.last, !last.isWhitespace, !".…?!".contains(last),
               !body.contains(where: \.isNewline),
-              body.range(of: #"[.?!…]["”’')\]]*\s"#, options: .regularExpression) == nil,
               let word = body.split(whereSeparator: \.isWhitespace).last,
               !keepsPeriod(word.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”‘’'()[],")).lowercased(),
                            isWholeText: word.count == body.count)

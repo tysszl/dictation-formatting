@@ -10,6 +10,7 @@ Zero-dependency, deterministic Swift formatting for offline speech-to-text trans
 - `VocabularySpelling`: repairs split/mis-cased compound vocabulary terms (`we chat` -> `WeChat`, `apo b` -> `ApoB`).
 - `SpokenPunctuation` & `SpokenLists`: converts spoken punctuation cues, line breaks, and optional numbered/bulleted lists.
 - `Lowercase`, `TrailingPeriod`, `TermCasing`, `RegexCache`: instant style rules that preserve acronyms and custom vocabulary casing.
+- `ContextSplice`: fits finished text to the cursor at insert time (`I think ` + `The plan works.` + ` but not yet` -> `the plan works`), using whichever side of the cursor the host exposes: spaces, trailing period, and the leading capital of common words (names and unknown words keep theirs).
 - `DictationFormatting`: staged (`prepareForAI`, `completeOffline`, `finalize`) and one-shot (`formatOffline`) helpers for single-call or custom-hook integration.
 
 ## Usage

@@ -4,6 +4,7 @@ import Foundation
 /// post-cleanup finalization. Individual stages (`StutterTrimmer`, `VocabularySpelling`,
 /// `SpokenNumbers`, `ClockFormatting`, `SpokenPunctuation`, `SpokenLists`, `Lowercase`,
 /// `TrailingPeriod`, `TermCasing`, `RegexCache`) are also public for custom pipelines.
+/// At insert time, pass the finished text to `ContextSplice` to fit it to the cursor.
 public nonisolated enum DictationFormatting {
     /// Runs the pre-AI deterministic stage:
     /// stutters (English), compound vocabulary spellings, engine-written non-GBP pound weights,
