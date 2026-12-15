@@ -34,6 +34,13 @@ import Testing
         #expect(splice("The plan works.", nil, "and it") == "The plan works ")
     }
 
+    @Test func insertsIntoAParenthesisInASentence() {
+        #expect(splice("A warm one.", "Bring a jacket (", ") just in case.") == "a warm one")
+        #expect(splice("Right now.", "We should head out", ".") == " right now")
+        #expect(splice("A warm one.", "Bring a jacket. (", ")") == "A warm one.")
+        #expect(splice("Sarah's old one.", "Bring a jacket (", ") just in case.") == "Sarah's old one")
+    }
+
     // MARK: Leading space
 
     @Test func spaceAfterText() {
@@ -43,7 +50,7 @@ import Testing
 
     @Test(arguments: [nil, "", "Hi. ", "Hi\n", "Hi.\t", "(", "see (", "see [", "see “", "see ‘", "see \"", "\"", "and/", "well-", "well—"] as [String?])
     func noLeadingSpaceWithoutTextAtTheCursor(before: String?) {
-        #expect(splice("Hello", before, nil) == "Hello")
+        #expect(splice("hello", before, nil) == "hello")
     }
 
     @Test func spaceAfterClosingStraightQuote() {
@@ -129,10 +136,55 @@ import Testing
     @Test(arguments: [
         "I think", "I'm in", "I’ll go", "I've been", "I'd go", "API keys", "CO2 levels", "PDFs too", "IT support", "US sales",
         "iPhone cases", "macOS apps", "GitHub issues", "Sarah left", "Sarah's car", "Paris", "Monday works", "Will called",
-        "May works", "Mark called", "First Street", "A", "A.", "A+ work", "In-N-Out", "On.com", "THE END", "\"The end\"", "5 of us",
+        "May works", "Mark called", "A", "A.", "A+ work", "In-N-Out", "On.com", "THE END", "\"The end\"", "5 of us",
     ])
     func namesAndUnknownWordsKeepTheirCase(text: String) {
         #expect(splice(text, "we said ", nil) == text)
+    }
+
+    @Test(arguments: [
+        "Right now", "Earlier today", "Better than that", "Sure thing", "Nearby if possible", "Outside the house", "Inside",
+        "Around noon", "Straight home", "Good.", "Me too", "Go home", "Send it", "Working on it", "Called them", "New ones",
+        "First thing", "First, Sarah", "Then Sarah", "With Sarah", "The Monday call", "Call Sarah", "Good I think", "Fine I'm in",
+        "A Tuesday call", "A 5 pm call", "Follow-up calls", "Well-known ones", "And/or both", "Who's there", "Let's go", "Shouldn’t we",
+    ])
+    func ordinaryWordsOfEveryKindGoLowercase(text: String) {
+        #expect(splice(text, "we said ", nil) == text.prefix(1).lowercased() + text.dropFirst())
+    }
+
+    @Test(arguments: [
+        "Quickly", "Directly", "Gently", "Curiously", "Effectively", "Hopefully", "Effortlessly", "Surprisingly", "Automatically",
+        "Approximately", "Consistently", "Instantly", "Repeatedly", "Presumably", "Incredibly",
+    ])
+    func adverbsGoLowercase(word: String) {
+        #expect(splice(word + " so", "we said ", nil) == word.lowercased() + " so")
+    }
+
+    @Test(arguments: [
+        "Emily", "Kelly", "Sally", "Lily", "Billy", "Holly", "Molly", "Reilly", "Wally", "Ally", "Polly", "Kimberly", "Beverly", "Carly",
+        "Connally", "Brently", "Lively", "Italy", "Sicily", "July", "Grace", "Hope", "Rose", "Dawn", "Bill", "Frank", "Grant", "Chase",
+        "Drew", "Rob", "Sue", "Art", "Dean", "Miles", "Young", "Long", "Green", "Brown", "Black", "White", "West", "King",
+    ])
+    func namesThatLookLikeWordsKeepTheirCapital(name: String) {
+        #expect(splice(name + " said so", "we said ", nil) == name + " said so")
+        #expect(splice(name + ".", "we saw (", ") there") == name)
+    }
+
+    @Test(arguments: [
+        "Monday", "Friday", "January", "March", "April", "May", "August", "December", "Christmas", "Paris", "Reading", "Nice", "Turkey",
+        "English", "Apple", "Amazon", "Target", "Slack", "Zoom", "Swift", "Notion", "Teams", "Signal", "Maps", "Safari", "Excel", "Word",
+        "Anne-Marie", "Coca-Cola", "Mom", "Dad", "God",
+    ])
+    func placesDatesAndProductsKeepTheirCapital(name: String) {
+        #expect(splice(name + " is fine", "we said ", nil) == name + " is fine")
+    }
+
+    @Test(arguments: [
+        "New York", "First Street", "Best Buy", "Great Britain", "Red Sox", "Old Navy", "Whole Foods", "Good Friday", "Big Sur", "Open AI",
+        "Little Italy", "Real Madrid", "Five Guys", "Cold War", "High Point",
+    ])
+    func describingWordsThatStartANameKeepTheirCapital(name: String) {
+        #expect(splice(name + " is fine", "we said ", nil) == name + " is fine")
     }
 
     @Test func vocabularyTermsKeepTheirCase() {
@@ -144,7 +196,8 @@ import Testing
         #expect(splice("Kubectl is slow", "Done. ", nil, terms: ["kubectl"]) == "Kubectl is slow")
     }
 
-    @Test(arguments: ["we said ", "we said, ", "we; ", "it is — ", "R&D & ", "about 50% ", "room 5 ", "the (old) ", "the \"old\" ", "the “old” ", "Done. we said ", "- milk and ", "1) milk and "])
+    @Test(arguments: ["we said ", "we said, ", "we; ", "it is — ", "R&D & ", "about 50% ", "room 5 ", "the (old) ", "the \"old\" ", "the “old” ", "Done. we said ", "- milk and ", "1) milk and ",
+        "a jacket (", "a jacket [", "a jacket ( ", "a jacket ((", "a jacket (the ", "the \"old\" (", "- a jacket (", "Done. a jacket (", "a jacket —", "a jacket - ", "red/", "he said \"we "])
     func midSentenceBefore(before: String) {
         #expect(splice("The plan", before, nil) == "the plan")
     }
@@ -152,6 +205,8 @@ import Testing
     @Test(arguments: [
         nil, "", " ", "Done. ", "Done! ", "Done? ", "Done… ", "Note: ", "he said \"go.\" ", "he left (late.) ", "we said\n", "we said\n  ",
         "- ", "* ", "• ", "1. ", "2) ", "(3) ", "a) ", "- [ ] ", "- [x] ", "> ", "## ", "we said\n- ", "he said \"", "he said “", "nice 🎉 ",
+        "(", " (", "[", "Done. (", "Done! [", "Done? (", "Done.) (", "Note: (", "we said\n(", "- (", "1. (", "2) (", "- [ ] (", "> (", "he said (\"", "he said “(", "he said ‘",
+        "Done. — ", "Done. - ", "https://",
     ] as [String?])
     func sentenceOrLineStartBefore(before: String?) {
         #expect(splice("The plan", before, nil).hasSuffix("The plan"))

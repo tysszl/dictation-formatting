@@ -83,16 +83,20 @@ public nonisolated enum ContextSplice {
         #"^[\s>]*(?:[-*+•◦▪‣–—#]+|\(?(?:\d+|\p{L})[.)])?\s*(?:\[[ xX]?\])?\s*$"#
 
     private static func endsMidSentence(_ before: String) -> Bool {
-        guard let line = before.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last,
-              line.range(of: linePrefix, options: .regularExpression) == nil else { return false }
-        var rest = line
-        while let last = rest.last, last.isWhitespace { rest.removeLast() }
-        while let last = rest.last, closers.contains(last) {
-            if endsInOpeningStraightQuote(rest) { return false }
-            rest.removeLast()
-        }
-        guard let last = rest.last else { return false }
-        return isWordCharacter(last) || ",;—–-&/%".contains(last)
+        before.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last.map(lineEndsMidSentence) ?? false
+    }
+
+    /// A word, comma, or semicolon at the end means the sentence goes on. Brackets, dashes,
+    /// slashes, and closing quotes do not decide, so the text before them does: "a jacket ("
+    /// goes on, "Done. (" does not. An opening quote starts its own sentence, and after a
+    /// colon either case is right, so both keep the capital.
+    private static func lineEndsMidSentence(_ line: Substring) -> Bool {
+        guard line.range(of: linePrefix, options: .regularExpression) == nil,
+              let end = line.lastIndex(where: { !$0.isWhitespace }) else { return false }
+        let text = line[...end], last = line[end]
+        if isWordCharacter(last) || ",;&%".contains(last) { return true }
+        let closes = closers.contains(last) && !endsInOpeningStraightQuote(text)
+        return (closes || "([{-–—/".contains(last)) && lineEndsMidSentence(text.dropLast())
     }
 
     /// Lowercases the first word only when it is known to be an ordinary word. A name
@@ -109,39 +113,16 @@ public nonisolated enum ContextSplice {
             term.first?.isUppercase == true && text.hasPrefix(term)
                 && text.dropFirst(term.count).first.map(isWordCharacter) != true
         }
+        guard !startsWithTerm else { return text }
+
         let lowered = word.lowercased().replacingOccurrences(of: "’", with: "'")
-        guard !startsWithTerm, terms.contains(lowered) || isOrdinary(lowered) else { return text }
+        // The word right after this one, unless punctuation comes between.
+        let next = word.count == token.count
+            ? text.dropFirst(word.count).drop(while: \.isWhitespace).prefix { !$0.isWhitespace } : ""
         // "A" alone is a grade or a label; the article has a word after it.
-        if lowered == "a", text.dropFirst(2).first?.isLowercase != true { return text }
+        if lowered == "a", next.first.map(isWordCharacter) != true { return text }
+        let beforeCapital = next.first?.isUppercase == true && next.range(of: #"^I\b"#, options: .regularExpression) == nil
+        guard terms.contains(lowered) || CommonWords.contains(lowered, beforeCapital: beforeCapital) else { return text }
         return first.lowercased() + text.dropFirst()
     }
-
-    private static func isOrdinary(_ word: String) -> Bool {
-        if word.hasSuffix("n't") { return true }
-        let parts = word.split(separator: "'", maxSplits: 1, omittingEmptySubsequences: false)
-        guard let base = parts.first, ordinaryWords.contains(String(base)) else { return false }
-        return parts.count == 1 || ["s", "re", "ve", "ll", "d"].contains(parts[1])
-    }
-
-    /// Common words that start dictated phrases and are not also names. Left out on
-    /// purpose: "I", "will", "may", "mark", "go", "first" (First Street).
-    private static let ordinaryWords = Set("""
-        a an the this that these those some any each every either neither both all most many much few several \
-        another other such no not more less enough one two three \
-        he she it we you they him her us them my your his its our their mine yours hers ours theirs \
-        someone somebody something anyone anybody anything everyone everybody everything nobody nothing \
-        and or but nor so yet because although though unless until while whereas if whether since than as \
-        about above across after against along among around at before behind below beside besides between beyond by \
-        despite down during except for from in inside into like near of off on onto out outside over past per \
-        through throughout to toward towards under up upon via with within without \
-        who whom whose what which when where why how whenever wherever however whatever whichever whoever \
-        am is are was were be been being do does did doing done has have had having can could should would might must \
-        actually again almost already also always anyway basically certainly clearly currently definitely especially \
-        even eventually ever exactly finally generally here honestly hopefully instead just last later maybe mostly \
-        never next now obviously often once only otherwise perhaps possibly probably quite rather really recently \
-        simply sometimes soon still then there therefore thus today together tomorrow tonight too usually very well \
-        yesterday ok okay yeah yes please thanks \
-        let get getting going gonna make making take taking see seeing want need know think try trying use using \
-        keep put give tell ask say look looking come coming
-        """.split(separator: " ").map(String.init))
 }
