@@ -15,13 +15,14 @@ import Foundation
 /// every name as words ("noon, comma, see you soon, period", "tonight question mark?"). A mark the
 /// model already wrote beside a name is replaced, never doubled.
 ///
-/// - Marks attach to the word before them ("noon, see you"), a dash is spaced ("good – really
-///   good"), "hyphen", "apostrophe" and "arroba" ("arobase", "chiocciola", "At-Zeichen") join
-///   their words ("well-known", "John's", "ana@gmail"; English "at sign" is
-///   `SpokenCleanupRules.spokenSymbols`'s), "hashtag" and "dollar sign" go on the next word
-///   ("#blessed"), and a word after ".", "?" or "!" starts with a capital.
-/// - Quotes and brackets open and close: “ ” (« » in French, „ “ in German), ( ). A closing name
-///   counts only while one is open, and a bare "quote" ("comillas", "guillemets",
+/// - Marks attach to the word before them ("noon, see you"), a dash is spaced ("good - really
+///   good", "en dash" writes " – ", "em dash" joins "—"), "hyphen", "forward slash", "apostrophe"
+///   and "arroba" ("arobase", "chiocciola", "At-Zeichen") join their words ("well-known", "yes/no",
+///   "John's", "ana@gmail"; English "at sign" is `SpokenCleanupRules.spokenSymbols`'s), "hashtag"
+///   and "dollar sign" go on the next word ("#blessed"), and a word after ".", "?" or "!" starts
+///   with a capital.
+/// - Quotes and brackets open and close: “ ” (« » in French, „ “ in German), ( ), [ ]. A closing
+///   name counts only while one is open, and a bare "quote" ("comillas", "guillemets",
 ///   "Anführungszeichen", "virgolette", "aspas") opens only with a closing name later, never in
 ///   "quote unquote".
 /// - Guards keep prose. A name is no command right after a determiner, a preposition, a number
@@ -31,8 +32,7 @@ import Foundation
 ///   or inside a compound ("comma-separated"). The names that are everyday nouns ("period",
 ///   "point", "Punkt", "punto", "ponto", "question mark", "dash", "smiley", "dos puntos") need
 ///   command-like placement as well: the end of the line, a mark after them, or a next word that
-///   starts a clause ("I", "see", "thanks", "nos", "à", a capital outside German). A colon needs
-///   words after it.
+///   starts a clause ("I", "see", "thanks", "nos", "à", a capital outside German).
 public nonisolated enum SpokenPunctuation {
     /// Applies line breaks (and optional spoken lists) followed by spoken punctuation for `language`.
     /// Also "new line" and "new paragraph" (`SpokenLists.lineBreaks`), first, as Hex orders them.
@@ -191,9 +191,29 @@ public nonisolated enum SpokenPunctuation {
             switch pair {
             case .paren:
                 return count("(") > count(")")
+            case .bracket:
+                return count("[") > count("]")
             case .quote:
                 return count(table.quotes.open) > count(table.quotes.close) || count("\"") % 2 == 1
             }
+        }
+
+        /// Whether a closing bracket name follows `end` on the same line, with words between.
+        private func closingBracket(after end: Int) -> Bool {
+            var index = end
+            var wordsBetween = false
+            while index < tokens.count {
+                if tokens[index].text.contains("\n") { return false }
+                if tokens[index].isWord, let (found, commandEnd) = command(at: index) {
+                    if case .close(.bracket) = found.mark { return wordsBetween }
+                    index = commandEnd
+                    wordsBetween = true
+                    continue
+                }
+                wordsBetween = wordsBetween || tokens[index].isWord
+                index += 1
+            }
+            return false
         }
 
         /// Whether a closing quote name follows `end`, with words between.
@@ -277,6 +297,7 @@ public nonisolated enum SpokenPunctuation {
                 // "The open quote was missing."
                 if let previous, table.blockers.contains(previous.folded) { return false }
                 if nextDirect, let next, table.followers.contains(next.folded) { return false }
+                if family == .bracket, !closingBracket(after: end) { return false }
                 return next != nil
             }
             if case .toggleQuote = mark, opens {
@@ -298,8 +319,14 @@ public nonisolated enum SpokenPunctuation {
 
             switch mark {
             case .join:
-                let joinable = family == .hyphen ? " \t-" : " \t"
-                guard before.allSatisfy({ joinable.contains($0) }), nextDirect else { return false }
+                if family == .typographicDash || family == .slash {
+                    guard before.allSatisfy({ " \t,;:".contains($0) }),
+                          next != nil,
+                          after.allSatisfy({ " \t,;:".contains($0) }) else { return false }
+                } else {
+                    let joinable = family == .hyphen ? " \t-" : " \t"
+                    guard before.allSatisfy({ joinable.contains($0) }), nextDirect else { return false }
+                }
             case .prefix:
                 guard nextDirect else { return false }
             default:
@@ -334,7 +361,7 @@ public nonisolated enum SpokenPunctuation {
             // An English or German sentence may end on a preposition or a particle ("Who is it
             // for?", "Ruf mich an."), a noun phrase not.
             if table.prepositions.contains(word),
-               !(table.prepositionsEndSentences && [.question, .exclamation, .period].contains(family)) {
+               !(table.prepositionsEndSentences && [.question, .exclamation, .period, .colon, .typographicDash].contains(family)) {
                 return true
             }
             if table.possessives, word.hasSuffix("'s"), !table.starters.contains(word) { return true }
@@ -385,9 +412,13 @@ public nonisolated enum SpokenPunctuation {
                     out += rest(dropping: " \t" + pauseMarks)
                 }
             case .join(let mark):
-                trimEnd(command.family == .hyphen ? " \t-" : " \t")
+                let trimBefore = command.family == .hyphen
+                    ? " \t-"
+                    : (command.family == .typographicDash || command.family == .slash ? " \t,;:" : " \t")
+                let trimAfter = (command.family == .typographicDash || command.family == .slash) ? " \t,;:" : " \t"
+                trimEnd(trimBefore)
                 out += mark
-                out += rest(dropping: " \t")
+                out += rest(dropping: trimAfter)
                 lowercaseNext = command.family == .apostrophe
             case .prefix(let mark):
                 openWith(mark)
@@ -425,6 +456,7 @@ public nonisolated enum SpokenPunctuation {
             trimEnd(" \t,;:")
             switch pair {
             case .paren: out += ")"
+            case .bracket: out += "]"
             case .quote: out.append(straight ? "\"" : table.quotes.close)
             }
         }
@@ -434,6 +466,7 @@ public nonisolated enum SpokenPunctuation {
 
     fileprivate enum Pair: Equatable {
         case paren
+        case bracket
         case quote
     }
 
@@ -458,8 +491,8 @@ public nonisolated enum SpokenPunctuation {
     }
 
     fileprivate enum Family: Hashable {
-        case comma, period, question, exclamation, colon, semicolon, ellipsis, dash, hyphen
-        case apostrophe, at, hashtag, dollar, quote, paren, smiley
+        case comma, period, question, exclamation, colon, semicolon, ellipsis, dash, typographicDash, hyphen, slash
+        case apostrophe, at, hashtag, dollar, quote, paren, bracket, smiley
     }
 
     fileprivate struct Command {
@@ -575,12 +608,17 @@ public nonisolated enum SpokenPunctuation {
             ("comma", .attach(","), .comma, .lenient),
             ("semicolon", .attach(";"), .semicolon, .lenient),
             ("semi colon", .attach(";"), .semicolon, .lenient),
-            ("colon", .attach(":"), .colon, .following),
+            ("colon mark", .attach(":"), .colon, .lenient),
+            ("colon", .attach(":"), .colon, .lenient),
             ("ellipsis", .attach("…"), .ellipsis, .lenient),
             ("dot dot dot", .attach("…"), .ellipsis, .lenient),
-            ("em dash", .join("—"), .dash, .strict),
-            ("dash", .spaced("–"), .dash, .lenient),
+            ("em dash", .join("—"), .typographicDash, .lenient),
+            ("m dash", .join("—"), .typographicDash, .lenient),
+            ("en dash", .spaced("–"), .typographicDash, .lenient),
+            ("n dash", .spaced("–"), .typographicDash, .lenient),
+            ("dash", .spaced("-"), .dash, .lenient),
             ("hyphen", .join("-"), .hyphen, .lenient),
+            ("forward slash", .join("/"), .slash, .lenient),
             ("apostrophe", .join("'"), .apostrophe, .lenient),
             // "at sign" is Clean up's (`SpokenCleanupRules.spokenSymbols`), which runs first.
             ("hashtag", .prefix("#"), .hashtag, .lenient),
@@ -600,6 +638,14 @@ public nonisolated enum SpokenPunctuation {
             ("close paren", .close(.paren), .paren, .lenient),
             ("close parenthesis", .close(.paren), .paren, .lenient),
             ("close parentheses", .close(.paren), .paren, .lenient),
+            ("open square bracket", .open("["), .bracket, .lenient),
+            ("open square brackets", .open("["), .bracket, .lenient),
+            ("open bracket", .open("["), .bracket, .lenient),
+            ("open brackets", .open("["), .bracket, .lenient),
+            ("close square bracket", .close(.bracket), .bracket, .lenient),
+            ("close square brackets", .close(.bracket), .bracket, .lenient),
+            ("close bracket", .close(.bracket), .bracket, .lenient),
+            ("close brackets", .close(.bracket), .bracket, .lenient),
             ("smiley face", .emoticon(":-)"), .smiley, .strict),
             ("smiley", .emoticon(":-)"), .smiley, .strict),
             ("frowny face", .emoticon(":-("), .smiley, .strict),
@@ -630,7 +676,8 @@ public nonisolated enum SpokenPunctuation {
                 "sixth", "seventh", "eighth", "dry", "rainy", "wet", "holiday", "summer", "winter", "spring",
                 "fall", "lockdown", "quiet", "busy", "difficult", "hard", "tough", "rough", "happy", "sad",
             ],
-            .colon: ["sigmoid", "transverse", "descending", "ascending", "inflamed", "spastic", "irritable", "healthy"],
+            .colon: ["sigmoid", "transverse", "descending", "ascending", "inflamed", "spastic", "irritable", "healthy", "lower", "upper", "and", "or", "not"],
+            .slash: ["run", "type", "press", "use", "enter", "hit", "tap", "click"],
             .dash: [
                 "desperate", "frantic", "yard", "metre", "meter", "hundred", "fifty", "mile", "i", "you", "we",
                 "they", "he", "she", "i'll", "we'll", "you'll", "they'll", "i'd", "will", "must", "gotta", "gonna",
@@ -657,15 +704,18 @@ public nonisolated enum SpokenPunctuation {
             .colon: [
                 "cancer", "cancers", "surgery", "health", "cleanse", "cleansing", "polyps", "polyp", "screening",
                 "screenings", "exam", "problems", "problem", "issues", "wall", "lining", "tumor", "tumour", "disease",
-                "inflammation", "function", "symbol", "sign", "key", "character", "in", "after", "between", "and", "or",
+                "inflammation", "function", "tissue", "symbol", "sign", "key", "character", "between", "and", "or",
             ],
             .semicolon: ["in", "after", "between", "key", "sign", "symbol", "usage"],
             .ellipsis: ["in", "after", "key", "sign", "symbol", "usage"],
             .dash: [
                 "for", "to", "cam", "cams", "board", "button", "light", "lights", "through", "across", "into", "out",
                 "off", "away", "over", "around", "home", "back", "past", "down", "up", "in", "on", "mat",
+                "key", "sign", "symbol", "character",
             ],
+            .typographicDash: ["key", "sign", "symbol", "character", "usage"],
             .hyphen: ["in", "after", "between", "key", "sign", "symbol", "usage"],
+            .slash: ["in", "after", "between", "key", "sign", "symbol", "character", "usage"],
             .apostrophe: ["in", "after", "key", "sign", "symbol", "usage"],
             .at: ["key", "symbol"],
             .hashtag: ["on", "in", "for", "and", "or", "to"],

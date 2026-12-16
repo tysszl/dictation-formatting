@@ -9,7 +9,7 @@ final class SpokenPunctuationTests: XCTestCase {
     func testFromSpeechTranscriber() {
         XCTAssertEqual(punctuated("That is amazing exclamation point."), "That is amazing!")
         XCTAssertEqual(punctuated("I came semicolon, I saw semicolon, I conquered."), "I came; I saw; I conquered.")
-        XCTAssertEqual(punctuated("It was good dash really good."), "It was good – really good.")
+        XCTAssertEqual(punctuated("It was good dash really good."), "It was good - really good.")
         XCTAssertEqual(punctuated("She said, open quote, hello, their close quote, and left."), "She said, “hello, their”, and left.")
         XCTAssertEqual(punctuated("Wait for it, ellipsis."), "Wait for it…")
         XCTAssertEqual(punctuated("Thanks so much, exclamation point CU tomorrow period."), "Thanks so much! CU tomorrow.")
@@ -64,9 +64,45 @@ final class SpokenPunctuationTests: XCTestCase {
         XCTAssertEqual(punctuated("First, preheat. Second, mix."), "First, preheat. Second, mix.")
     }
 
+    func testColonsDashesSlashesAndBrackets() {
+        // Colon at line end, before a new line, and after a clause-final preposition.
+        XCTAssertEqual(punctuated("Quick summary, colon."), "Quick summary:")
+        XCTAssertEqual(punctuated("Quick summary colon mark."), "Quick summary:")
+        XCTAssertEqual(punctuated("Here is the plan colon new line eggs"), "Here is the plan:\neggs")
+        XCTAssertEqual(punctuated("Here is the plan, colon. New line eggs."), "Here is the plan:\neggs.")
+        XCTAssertEqual(punctuated("What I am looking for colon milk and eggs."), "What I am looking for: milk and eggs.")
+        XCTAssertEqual(punctuated("Plan colon in the morning we hike."), "Plan: in the morning we hike.")
+        XCTAssertEqual(punctuated("Next step colon after lunch we leave."), "Next step: after lunch we leave.")
+
+        // Dash (-), en dash (–), em dash (—), and ASR letter variants (M/N dash).
+        XCTAssertEqual(punctuated("Yeah, dash, lots of options."), "Yeah - lots of options.")
+        XCTAssertEqual(punctuated("It was good en dash really good."), "It was good – really good.")
+        XCTAssertEqual(punctuated("It was good N dash really good."), "It was good – really good.")
+        XCTAssertEqual(punctuated("It was good em dash really good."), "It was good—really good.")
+        XCTAssertEqual(punctuated("It was good, em dash, really good."), "It was good—really good.")
+        XCTAssertEqual(punctuated("It was good M dash really good."), "It was good—really good.")
+        XCTAssertEqual(punctuated("What we talked about em dash in fact it worked."), "What we talked about—in fact it worked.")
+
+        // Forward slash and square brackets.
+        XCTAssertEqual(punctuated("Answer yes forward slash no."), "Answer yes/no.")
+        XCTAssertEqual(punctuated("Answer yes, forward slash, no."), "Answer yes/no.")
+        XCTAssertEqual(punctuated("See open bracket draft close bracket for details."), "See [draft] for details.")
+        XCTAssertEqual(punctuated("See open square bracket draft close square bracket."), "See [draft].")
+    }
+
     func testProseStays() {
-        for text in ["For a period of time.", "The comma is wrong.", "A dash of salt.", "Exclamation mark is a word I said first.", "We bought a new line of shoes.", "Add a new paragraph about pricing.",
-                     "That is amazing!", "Here is the plan: we leave at noon."] {
+        for text in [
+            "For a period of time.", "The comma is wrong.", "A dash of salt.",
+            "I need to dash.", "I'll text Dash later.", "Check the dash cam.",
+            "His colon.", "My colon is fine.", "His lower colon.",
+            "Cancer of the stomach and colon.", "With colon cancer screening.", "Inspect colon tissue.",
+            "Use an em dash here.", "The en dash is wider.", "Put a forward slash there.",
+            "Run forward slash clear.", "Press forward slash to search.",
+            "The open bracket was missing.", "Use open bracket notation.", "Close bracket without opening.",
+            "Exclamation mark is a word I said first.",
+            "We bought a new line of shoes.", "Add a new paragraph about pricing.",
+            "That is amazing!", "Here is the plan: we leave at noon.",
+        ] {
             XCTAssertEqual(punctuated(text), text)
         }
     }
