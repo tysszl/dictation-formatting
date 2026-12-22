@@ -45,6 +45,16 @@ import Testing
     ])
     func otherWordsStay(text: String) { #expect(spelled(text) == text) }
 
+    @Test(arguments: [
+        "Mail info@grandcanyon.com please.", "See https://www.grandcanyon.com/map today.", "Open labcorp.com and log in.",
+        "Run `swiftui-preview` now.",
+    ])
+    func linksAddressesAndCodeStay(text: String) { #expect(spelled(text) == text) }
+
+    @Test func wordsBesideALinkAreStillSpelled() {
+        #expect(spelled("we chat about https://labcorp.com. swift ui.") == "WeChat about https://labcorp.com. SwiftUI.")
+    }
+
     @Test func plainWordsNeverChangeCapitals() {
         let text = "It will help us run the ad in that pane. Shell works."
         #expect(VocabularySpelling.apply(["IT", "Will", "US", "AD", "Pane", "shell"], to: text) == text)

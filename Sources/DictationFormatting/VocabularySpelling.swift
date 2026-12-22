@@ -1,7 +1,8 @@
 // Adapted from Hex (github.com/anomalyco/hex, ios/HEXShared/Spelling/VocabularySpelling.swift at
 // d8cd233e, 2026-12-07), MIT License, Copyright (c) 2026 Christopher Langton.
 // Changes: made public for DictationFormatting; plain words and terms that start or end with a mark are skipped;
-// "ApoB" and "GPT4" also match "Apo B" and "GPT 4"; an all-lowercase term keeps a sentence's capital.
+// "ApoB" and "GPT4" also match "Apo B" and "GPT 4"; an all-lowercase term keeps a sentence's capital;
+// links, email addresses, domains and code are left alone.
 import Foundation
 
 /// Rewrites words a transcript likely misheard so they use the vocabulary's spelling.
@@ -78,6 +79,8 @@ public nonisolated enum VocabularySpelling {
         output.reserveCapacity(text.count)
         var copiedThrough = text.startIndex
         var index = 0
+        // Only text with a match pays for finding these.
+        lazy var protected = ProtectedSpans.ranges(in: text).compactMap { Range($0, in: text) }
 
         while index < tokens.count {
             guard let matched = match(
@@ -92,6 +95,11 @@ public nonisolated enum VocabularySpelling {
             }
 
             let lastWord = index + matched.wordCount - 1
+            let span = tokens[index].range.lowerBound..<tokens[lastWord].range.upperBound
+            guard !isDomainName(span, in: text), !protected.contains(where: { $0.overlaps(span) }) else {
+                index = lastWord + 1
+                continue
+            }
             output.append(contentsOf: text[copiedThrough..<tokens[index].range.lowerBound])
             output.append(keepingCapital(of: text[tokens[index].range], in: matched.spelling))
             if let possessive = matched.possessive {
@@ -103,6 +111,12 @@ public nonisolated enum VocabularySpelling {
 
         output.append(contentsOf: text[copiedThrough...])
         return output
+    }
+
+    /// "labcorp.com": a dot and a lowercase letter right after, which no sentence end has.
+    private static func isDomainName(_ span: Range<String.Index>, in text: String) -> Bool {
+        let rest = text[span.upperBound...].prefix(2)
+        return rest.count == 2 && rest.first == "." && rest.last?.isLowercase == true
     }
 
     private static func match(
